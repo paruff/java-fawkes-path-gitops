@@ -1,0 +1,48 @@
+# Copyright (c) 2025  Philip Ruff
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+# IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+# DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+# OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+# OR OTHER DEALINGS IN THE SOFTWARE.
+
+# java-fawkes-path exposes Prometheus-format metrics via a pull-based /metrics
+# endpoint (Spring Boot Actuator + Micrometer) on
+# the same port as the app itself (Service port "http", 80 -> targetPort http).
+# Nothing was scraping it: the platform's OTel Collector only runs an OTLP
+# receiver for its metrics pipeline (push-based), not a Prometheus scrape
+# receiver, and no ServiceMonitor existed for this service. The target
+# Prometheus's serviceMonitorSelector/serviceMonitorNamespaceSelector are both
+# {} (match everything, confirmed live), so this needs no special labels to
+# be picked up.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: java-fawkes-path
+  namespace: fawkes
+  labels:
+    app: java-fawkes-path
+    app.kubernetes.io/name: java-fawkes-path
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: fawkes
+    app.kubernetes.io/managed-by: argocd
+spec:
+  selector:
+    matchLabels:
+      app: java-fawkes-path
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 30s

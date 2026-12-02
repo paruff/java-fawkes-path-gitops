@@ -1,0 +1,28 @@
+# Environment tier "beta" (not the platform's Phase 1/2/3 maturity). fawkes#2302.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+# Overrides the hard-coded namespace on every object, including the base's
+# ServiceAccount, ServiceMonitor and AnalysisTemplate.
+namespace: fawkes-java-beta
+
+patches:
+  # The canary analysis queries Prometheus for this namespace.
+  - target:
+      kind: Rollout
+      name: java-fawkes-path
+    patch: |-
+      - op: replace
+        path: /spec/strategy/canary/analysis/args/1/value
+        value: fawkes-java-beta
+  # One host per environment, or the three ingresses collide.
+  - target:
+      kind: Ingress
+      name: java-fawkes-path
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: java-fawkes-path-beta.fawkes.local

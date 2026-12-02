@@ -1,0 +1,153 @@
+# Copyright (c) 2025  Philip Ruff
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+# EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+# MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+# IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+# DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+# OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+# OR OTHER DEALINGS IN THE SOFTWARE.
+
+# Converted from Deployment to Rollout (Phase 2, #1805) to deploy via
+# canary with automated rollback, per docs/DEPLOYMENT_STRATEGY.md's
+# Canary-over-Blue/Green decision and the java-fawkes-path-canary-success
+# AnalysisTemplate (platform/apps/java-fawkes-path/java-fawkes-path-analysis-template.yaml
+# in the fawkes repo, both merged in #1805's earlier batch).
+#
+# Basic (replica-ratio) canary, no trafficRouting plugin: this cluster has
+# no service-mesh/ingress-controller wired for weighted traffic splitting
+# to Argo Rollouts yet, so the existing single Service continues to select
+# both stable and canary ReplicaSets by label - traffic splits
+# approximately by replica count ratio, not exact request-level weighting.
+# At only 2 replicas, 10%/50%/100% steps (docs/DEPLOYMENT_STRATEGY.md's
+# aspirational figures) aren't meaningfully distinct - ceil(0.1*2)=1 canary
+# replica is already a 50% split. Using 50%/100% steps instead, which ARE
+# achievable exactly at this replica count. Revisit with finer steps once
+# replica count or a traffic-routing plugin makes 10% actually mean 10%.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: java-fawkes-path
+  namespace: fawkes
+  labels:
+    app: java-fawkes-path
+    version: v0.1.0
+    app.kubernetes.io/name: java-fawkes-path
+    app.kubernetes.io/version: v0.1.0
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: fawkes
+    app.kubernetes.io/managed-by: argocd
+    team: platform-team
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: java-fawkes-path
+  strategy:
+    canary:
+      analysis:
+        templates:
+          - templateName: java-fawkes-path-canary-success
+        args:
+          - name: service-name
+            value: java-fawkes-path
+          - name: namespace
+            value: fawkes
+      steps:
+        - setWeight: 50
+        - pause:
+            duration: 60s
+        - setWeight: 100
+  template:
+    metadata:
+      labels:
+        app: java-fawkes-path
+        app.kubernetes.io/name: java-fawkes-path
+        app.kubernetes.io/version: v0.1.0
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: fawkes
+        team: platform-team
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+    spec:
+      # ghcr.io/paruff/java-fawkes-path is currently built amd64-only (the
+      # in-cluster Tekton golden-path pipeline's Kaniko build task doesn't
+      # produce a true multi-arch manifest - see platform/apps/tekton/
+      # golden-path-pipeline.yaml in fawkes for the known gap). Without
+      # this, pods land on any node including arm64 ones and crash with
+      # "exec format error". Stopgap until the pipeline produces a real
+      # multi-arch image (tracked as a follow-up); remove this once it does.
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      serviceAccountName: java-fawkes-path
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+      containers:
+        - name: java-fawkes-path
+          image: ghcr.io/paruff/java-fawkes-path:f5095ef
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: LOG_LEVEL
+              value: "info"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "otel-collector-opentelemetry-collector.monitoring.svc.cluster.local:4317"
+            - name: OTEL_SERVICE_NAME
+              value: "java-fawkes-path"
+            - name: DEPLOYMENT_ENVIRONMENT
+              value: "development"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 40
+            periodSeconds: 15
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

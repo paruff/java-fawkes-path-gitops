@@ -1,0 +1,18 @@
+# .github/ISSUE_TEMPLATE/security.yml
+name: 🔒 Security Vulnerability
+description: Report a security vulnerability in java-fawkes-path-gitops
+title: "[Security]: "
+# No `labels:` key: this repo has no `security` label, and neither does any
+# other suite repo, so declaring one here would be a dangling reference.
+# The form is a redirect to private reporting, so a triage label adds nothing.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **STOP!** If this is a security vulnerability, please DO NOT create a public issue.
+
+        Instead, please use GitHub's [Private Vulnerability Reporting](https://github.com/paruff/java-fawkes-path-gitops/security/advisories/new) — this keeps the report confidential until a fix is published.
+
+        If you cannot use private reporting, contact the maintainer via the email on the [paruff GitHub profile](https://github.com/paruff) with subject `[java-fawkes-path-gitops] Security report`.
+
+        See also [SECURITY.md](https://github.com/paruff/java-fawkes-path-gitops/blob/main/SECURITY.md).
