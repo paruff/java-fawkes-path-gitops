@@ -100,7 +100,7 @@ spec:
         fsGroup: 65534
       containers:
         - name: java-fawkes-path
-          image: ghcr.io/paruff/java-fawkes-path:f5095ef
+          image: ghcr.io/paruff/java-fawkes-path:00181f1
           imagePullPolicy: Always
           ports:
             - name: http
