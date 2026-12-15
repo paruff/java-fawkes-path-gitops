@@ -7,7 +7,7 @@ resources:
 
 # Overrides the hard-coded namespace on every object, including the base's
 # ServiceAccount, ServiceMonitor and AnalysisTemplate.
-namespace: fawkes-java-prod
+namespace: prod
 
 patches:
   # The canary analysis queries Prometheus for this namespace.
@@ -17,7 +17,7 @@ patches:
     patch: |-
       - op: replace
         path: /spec/strategy/canary/analysis/args/1/value
-        value: fawkes-java-prod
+        value: prod
   # One host per environment, or the three ingresses collide.
   - target:
       kind: Ingress
