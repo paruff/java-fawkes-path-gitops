@@ -93,11 +93,13 @@ spec:
         kubernetes.io/arch: amd64
       serviceAccountName: java-fawkes-path
       automountServiceAccountToken: true
+      # The image is built with Cloud Native Buildpacks (paruff/fawkes#3220). Its app under /workspace and its
+      # JVM under /layers belong to the builder's CNB user and group, 1001.
       securityContext:
         runAsNonRoot: true
-        runAsUser: 65534
-        runAsGroup: 65534
-        fsGroup: 65534
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
       containers:
         - name: java-fawkes-path
           image: ghcr.io/paruff/java-fawkes-path:ee906d7
@@ -113,15 +115,33 @@ spec:
               value: "http://otel-collector-opentelemetry-collector.monitoring.svc.cluster.local:4317"
             - name: OTEL_SERVICE_NAME
               value: "java-fawkes-path"
+            # The app attaches the OpenTelemetry agent itself (paruff/java-fawkes-path#10). These were set by the
+            # Dockerfile image: the endpoint is the collector's gRPC port, and metrics already go to Prometheus.
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: "grpc"
+            - name: OTEL_METRICS_EXPORTER
+              value: "none"
+            - name: OTEL_LOGS_EXPORTER
+              value: "none"
             - name: DEPLOYMENT_ENVIRONMENT
               value: "development"
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
+            # The Java buildpack sizes heap, metaspace, code cache and 250 thread stacks from this limit; 512Mi
+            # leaves too little once the agent is attached.
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 1Gi
+          # Attaching the agent slows the start; give it up to 3 minutes before the liveness probe takes over.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 18
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
