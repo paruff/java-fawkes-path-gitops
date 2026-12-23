@@ -1,0 +1,2 @@
+# Production promotion needs an approver (uFawkes/fawkes#3053, AC-BETA-01).
+/overlays/prod/ @uFawkes/approvers
