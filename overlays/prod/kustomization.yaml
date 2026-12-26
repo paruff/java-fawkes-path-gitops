@@ -31,4 +31,4 @@ patches:
 # Only an approved PR on this file changes what production runs.
 images:
   - name: ghcr.io/paruff/java-fawkes-path
-    newTag: "4406f93"
+    newTag: "2d240b1"
